@@ -262,7 +262,7 @@
 
     .hero-text {
       font-family: var(--font-quicksand);
-      font-size: clamp(1.05rem, 2.5vw, 1.25rem);
+      font-size: clamp(0.85rem, 2vw, 1.05rem);
       color: var(--color-text-secondary);
       text-align: center;
       max-width: 760px;
@@ -520,7 +520,7 @@
 
     .section-text {
       font-family: var(--font-quicksand);
-      font-size: clamp(1.05rem, 2.5vw, 1.25rem);
+      font-size: clamp(0.85rem, 2vw, 1.05rem);
       color: var(--color-text-secondary);
       max-width: 760px;
       margin: 0 auto 10px auto;
@@ -703,7 +703,7 @@
       }
 
       .hero-text {
-        font-size: clamp(0.95rem, 4vw, 1.05rem);
+        font-size: clamp(0.75rem, 3.5vw, 0.85rem);
         line-height: 1.6;
         margin-bottom: clamp(16px, 3vh, 24px);
         padding: 0 4px;
@@ -722,7 +722,7 @@
       }
 
       .section-text {
-        font-size: clamp(0.92rem, 3.8vw, 1.02rem);
+        font-size: clamp(0.72rem, 3.3vw, 0.82rem);
         line-height: 1.55;
         margin-bottom: clamp(10px, 2vh, 14px);
         padding: 0 4px;
@@ -749,7 +749,7 @@
       }
 
       .hero-text {
-        font-size: 0.9rem;
+        font-size: 0.7rem;
         line-height: 1.45;
         margin-bottom: clamp(6px, 2vh, 12px);
       }
@@ -766,7 +766,7 @@
       }
 
       .section-text {
-        font-size: 0.88rem;
+        font-size: 0.68rem;
         line-height: 1.42;
         margin-bottom: clamp(4px, 1.5vh, 8px);
       }
@@ -1258,12 +1258,55 @@
       let wheelIdleTimeout;
 
       window.addEventListener('wheel', (e) => {
-        // Prevent default scrolling to handle it via JS smooth scroll
-        e.preventDefault();
-
         const now = Date.now();
         const delta = e.deltaY;
         const absDelta = Math.abs(delta);
+
+        // If currently transitioning pages, block all wheel scrolls to keep animation smooth
+        if (isScrolling || (now - lastScrollTime < scrollThrottling)) {
+          e.preventDefault();
+          prevDeltaY = absDelta;
+          return;
+        }
+
+        // Determine which section is currently active / occupying the screen
+        let currentIndex = 0;
+        const scrollPadding = window.innerWidth <= 600 ? 50 : 80;
+
+        if (window.scrollY < 10) {
+          currentIndex = 0;
+        } else if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 10) {
+          currentIndex = sections.length - 1;
+        } else {
+          for (let i = 0; i < sections.length; i++) {
+            const rect = sections[i].getBoundingClientRect();
+            if (rect.top <= scrollPadding + 5 && rect.bottom > scrollPadding + 5) {
+              currentIndex = i;
+              break;
+            }
+          }
+        }
+
+        const currentSection = sections[currentIndex];
+        const rect = currentSection.getBoundingClientRect();
+
+        // Allow native scrolling inside a section if it is taller than the viewport:
+        if (delta > 0) {
+          // Scrolling down: allow native scroll if the bottom of the section isn't fully visible yet
+          if (rect.bottom > window.innerHeight + 5) {
+            prevDeltaY = absDelta;
+            return;
+          }
+        } else if (delta < 0) {
+          // Scrolling up: allow native scroll if the top of the section isn't aligned back yet
+          if (rect.top < scrollPadding - 5) {
+            prevDeltaY = absDelta;
+            return;
+          }
+        }
+
+        // Prevent default browser scrolling and transition between sections
+        e.preventDefault();
 
         // Clear existing idle timeout and reset prevDeltaY after 150ms of no wheel input
         clearTimeout(wheelIdleTimeout);
@@ -1271,30 +1314,10 @@
           prevDeltaY = 0;
         }, 150);
 
-        // If we are currently transitioning pages, update prevDeltaY and ignore the scroll trigger
-        if (isScrolling || (now - lastScrollTime < scrollThrottling)) {
-          prevDeltaY = absDelta;
-          return;
-        }
-
         // Only scroll if:
         // 1. The input is significant (not drift)
-        // 2. The input is accelerating (delta is larger than the previous event, indicating active user swipe)
+        // 2. The input is accelerating (delta is larger than the previous event)
         if (absDelta > 10 && absDelta > prevDeltaY) {
-          // Find the section closest to the top of the viewport
-          let currentIndex = 0;
-          let minDiff = Infinity;
-          const scrollPadding = window.innerWidth <= 600 ? 50 : 80;
-
-          sections.forEach((sec, index) => {
-            const rect = sec.getBoundingClientRect();
-            const diff = Math.abs(rect.top - scrollPadding);
-            if (diff < minDiff) {
-              minDiff = diff;
-              currentIndex = index;
-            }
-          });
-
           // Scroll to next/prev section based on scroll direction
           if (delta > 0) {
             if (currentIndex < sections.length - 1) {
